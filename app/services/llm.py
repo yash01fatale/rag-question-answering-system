@@ -1,9 +1,8 @@
 import ollama
 
 def generate_answer(context, question):
-    # Prepare the prompt
     prompt = f"""
-You are a helpful assistant that answers questions using the given context.
+Answer the question using the context below.
 
 Context:
 {context}
@@ -14,7 +13,6 @@ Question:
 Answer:
 """
 
-    # Call local model
     response = ollama.chat(
         model="llama3",
         messages=[{"role": "user", "content": prompt}]

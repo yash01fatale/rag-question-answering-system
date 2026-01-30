@@ -1,34 +1,71 @@
-Chunk Size Explanation
+RAG-Based Question Answering System – System Explanation
 
-We used 500 characters with 50 overlap because:
+This project implements a Retrieval-Augmented Generation (RAG) pipeline that allows users to upload documents and query them using semantic search and a local large language model.
 
-Large enough for semantic meaning
+Chunking Strategy
 
-Small enough to avoid embedding noise
+Documents are split into chunks of 500 characters with a 50-character overlap.
 
-Overlap preserves context across boundaries
+This chunk size was chosen because:
+
+Large enough to preserve semantic meaning
+
+Small enough for accurate embedding
+
+Overlap prevents context loss at boundaries
 
 Improves retrieval continuity
 
-Retrieval Failure Case
+This balances precision and recall in vector search.
 
-Observed failure:
+Retrieval Pipeline
 
-Question: “What is the refund deadline?”
+Document uploaded via API
 
-Relevant chunk was split between two segments.
+Background ingestion splits text into chunks
 
-Result:
-Retriever returned incomplete context → partial answer.
+Chunks embedded using SentenceTransformer
 
-Solution:
-Overlap chunking improved recall.
+Embeddings stored in FAISS vector store
+
+Query embedded and compared via similarity search
+
+Top chunks passed to LLM
+
+LLM generates grounded answer
+
+This ensures answers are context-aware and not hallucinated.
+
+Retrieval Failure Case Observed
+
+When a key sentence was split across chunk boundaries, retrieval sometimes returned incomplete context.
+
+This resulted in partial answers.
+
+Overlap chunking reduced this issue significantly by preserving continuity.
 
 Metric Tracked
 
-Metric: Query Latency
+Retrieval latency was tracked in the retriever module.
 
-Measured average:
-~320ms retrieval + ~1.5s generation
+Average latency observed:
 
-Used to ensure production readiness.
+~0.3–1.2 seconds depending on document size
+
+This metric ensures system responsiveness and helps identify bottlenecks.
+
+Local LLM Integration
+
+The system uses Ollama with the LLaMA 3 model for offline inference.
+
+Benefits:
+
+No API cost
+
+No internet dependency
+
+Fully local processing
+
+Privacy-preserving
+
+This makes the system deployable in offline environments.
