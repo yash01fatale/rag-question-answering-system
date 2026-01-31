@@ -1,33 +1,37 @@
 import faiss
 import numpy as np
-import os
-import pickle
 
-INDEX_FILE = "data/faiss.index"
-DOC_FILE = "data/docs.pkl"
-
+# FAISS index
 dimension = 384
+index = faiss.IndexFlatL2(dimension)
 
-if os.path.exists(INDEX_FILE):
-    index = faiss.read_index(INDEX_FILE)
-    documents = pickle.load(open(DOC_FILE, "rb"))
-else:
-    index = faiss.IndexFlatL2(dimension)
-    documents = []
+# in-memory doc storage
+documents = []
 
-def save():
-    faiss.write_index(index, INDEX_FILE)
-    pickle.dump(documents, open(DOC_FILE, "wb"))
-
-def add_embeddings(embeddings, chunks):
+def add_embeddings(embeddings, chunks, source="uploaded"):
     global documents
-    index.add(np.array(embeddings))
-    documents.extend(chunks)
-    save()
+
+    vectors = np.array(embeddings).astype("float32")
+    index.add(vectors)
+
+    # store structured docs
+    for c in chunks:
+        documents.append({
+            "text": c,
+            "source": source
+        })
+
 
 def search(query_embedding, k=3):
-    if len(documents) == 0:
+    if index.ntotal == 0:
         return []
 
-    D, I = index.search(np.array([query_embedding]), k)
-    return [documents[i] for i in I[0]]
+    query = np.array([query_embedding]).astype("float32")
+    D, I = index.search(query, k)
+
+    results = []
+    for idx in I[0]:
+        if idx < len(documents):
+            results.append(documents[idx]["text"])
+
+    return results

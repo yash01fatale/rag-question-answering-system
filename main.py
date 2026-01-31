@@ -1,23 +1,22 @@
 from fastapi import FastAPI
-from slowapi import Limiter
-from slowapi.util import get_remote_address
-from slowapi.middleware import SlowAPIMiddleware
-from slowapi.errors import RateLimitExceeded
-from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
 from app.api.routes import router
 
-limiter = Limiter(key_func=get_remote_address)
+app = FastAPI()
 
-app = FastAPI(title="RAG QA System")
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-app.state.limiter = limiter
-app.add_middleware(SlowAPIMiddleware)
-
-@app.exception_handler(RateLimitExceeded)
-async def rate_limit_handler(request, exc):
-    return JSONResponse(
-        status_code=429,
-        content={"error": "Rate limit exceeded"}
-    )
-
+# API routes
 app.include_router(router)
+
+# Static frontend
+app.mount("/", StaticFiles(directory="app/static", html=True), name="static")

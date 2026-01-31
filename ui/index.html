@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>DocAI Assistant</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #111;
+      color: white;
+      display: flex;
+      height: 100vh;
+    }
+
+    #sidebar {
+      width: 250px;
+      background: #1e1e1e;
+      padding: 20px;
+    }
+
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .msg {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 8px;
+      max-width: 70%;
+    }
+
+    .user {
+      background: #4caf50;
+      align-self: flex-end;
+    }
+
+    .bot {
+      background: #333;
+    }
+
+    #inputArea {
+      display: flex;
+      padding: 10px;
+      background: #222;
+    }
+
+    input, button {
+      padding: 10px;
+      margin: 5px;
+    }
+
+    #question {
+      flex: 1;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="sidebar">
+  <h3>📄 Documents</h3>
+  <input type="file" id="fileInput">
+  <button onclick="upload()">Upload</button>
+  <p id="status"></p>
+</div>
+
+<div id="main">
+
+  <div id="chat"></div>
+
+  <div id="inputArea">
+    <input id="question" placeholder="Ask about your document...">
+    <button onclick="ask()">Send</button>
+  </div>
+
+</div>
+
+<script>
+
+function addMessage(text, cls) {
+  const chat = document.getElementById("chat");
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.innerText = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function upload() {
+  const file = document.getElementById("fileInput").files[0];
+  const formData = new FormData();
+  formData.append("file", file);
+
+  document.getElementById("status").innerText = "Uploading...";
+
+  await fetch("http://127.0.0.1:8000/upload", {
+    method: "POST",
+    body: formData
+  });
+
+  document.getElementById("status").innerText = "Uploaded!";
+}
+
+async function ask() {
+  const q = document.getElementById("question").value;
+  if (!q) return;
+
+  addMessage(q, "user");
+  document.getElementById("question").value = "";
+
+  addMessage("Thinking...", "bot");
+
+  const res = await fetch(`http://127.0.0.1:8000/ask?question=${q}`, {
+    method: "POST"
+  });
+
+  const data = await res.json();
+
+  const chat = document.getElementById("chat");
+  chat.lastChild.innerText = data.answer;
+}
+
+</script>
+
+</body>
+</html>

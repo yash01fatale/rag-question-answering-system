@@ -6,6 +6,8 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 import shutil
 from fastapi import Request
+from app.services.doc_store import get_documents, clear_documents
+
 
 
 router = APIRouter()
@@ -29,5 +31,24 @@ async def upload_doc(request: Request, file: UploadFile, bg: BackgroundTasks):
 async def ask_question(request: Request, question: str):
     chunks = retrieve(question)
     context = "\n".join(chunks)
-    answer = generate_answer(context, question)
-    return {"answer": answer}
+    
+    try:
+        answer = generate_answer(context, question)
+        return {"answer": answer, "chunks_used": len(chunks)}
+    except Exception as e:
+        return {"error": str(e)}
+    
+
+    return {
+        "answer": answer,
+        "chunks_used": len(chunks)
+    }
+
+@router.get("/documents")
+async def list_docs():
+    return {"documents": get_documents()}
+
+@router.delete("/documents")
+async def delete_docs():
+    clear_documents()
+    return {"status": "cleared"}

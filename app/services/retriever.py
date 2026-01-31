@@ -1,14 +1,16 @@
-import time
-from app.services.embedding import embed_texts
+from app.services.embedder import embed_query
 from app.vector_store.faiss_store import search
+import time, logging
 
-def retrieve(query):
+logger = logging.getLogger(__name__)
+
+def retrieve(query: str):
     start = time.time()
 
-    embedding = embed_texts([query])[0]
-    results = search(embedding)
+    query_embedding = embed_query(query)
+    results = search(query_embedding)
 
     latency = time.time() - start
-    print(f"[METRIC] Retrieval latency: {latency:.3f}s")
+    logger.info(f"Retrieval latency: {latency:.3f}s")
 
     return results
