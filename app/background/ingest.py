@@ -1,25 +1,38 @@
-from openai import embeddings
+from app.services.ingestion_status import ingestion_status
 from app.utils.chunker import chunk_text
-from app.services.embedding import embed_texts
+from app.services.embedder import embed_chunks
 from app.vector_store.faiss_store import add_embeddings
-from PyPDF2 import PdfReader
-from app.services.doc_store import add_document
+from app.utils.extractor import extract_text
 
 
-def read_file(file_path):
-    if file_path.endswith(".txt"):
-        return open(file_path).read()
+def ingest_document(file_path: str, filename: str):
+    try:
+        ingestion_status["state"] = "processing"
+        ingestion_status["current_file"] = filename
+        ingestion_status["step"] = "Extracting text"
 
-    if file_path.endswith(".pdf"):
-        reader = PdfReader(file_path)
-        text = ""
-        for page in reader.pages:
-            text += page.extract_text()
-        return text
+        text = extract_text(file_path)
+        if not text:
+            ingestion_status["state"] = "error"
+            ingestion_status["step"] = "No extractable text"
+            return
 
-def ingest_document(file_path):
-    text = read_file(file_path)
-    chunks = chunk_text(text)
-    embeddings = embed_texts(chunks)
-    add_embeddings(embeddings, chunks, file_path)
-    add_document(file_path) 
+        ingestion_status["step"] = "Chunking text"
+        chunks = chunk_text(text)
+        if not chunks:
+            ingestion_status["state"] = "error"
+            ingestion_status["step"] = "No valid chunks created"
+            return
+
+        ingestion_status["step"] = "Generating embeddings"
+        embeddings = embed_chunks(chunks)
+
+        ingestion_status["step"] = "Storing vectors"
+        add_embeddings(embeddings, chunks)
+
+        ingestion_status["state"] = "ready"
+        ingestion_status["step"] = "Document ready for questions"
+
+    except Exception as e:
+        ingestion_status["state"] = "error"
+        ingestion_status["step"] = f"Error: {str(e)}"

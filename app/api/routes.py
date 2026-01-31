@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, BackgroundTasks, Request
+from isort import file
 from app.background.ingest import ingest_document
 from app.services.retriever import retrieve
 from app.services.llm import generate_answer
@@ -7,6 +8,8 @@ from slowapi.util import get_remote_address
 import shutil
 from fastapi import Request
 from app.services.doc_store import get_documents, clear_documents
+from app.services.ingestion_status import ingestion_status
+
 
 
 
@@ -22,9 +25,18 @@ async def upload_doc(request: Request, file: UploadFile, bg: BackgroundTasks):
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    bg.add_task(ingest_document, file_path)
+    bg.add_task(
+        ingest_document,
+        file_path,
+        file.filename
+    )
 
     return {"status": "ingestion started"}
+
+
+@router.get("/status")
+def get_status():
+    return ingestion_status
 
 @router.post("/ask")
 @limiter.limit("20/minute")
