@@ -1,10 +1,20 @@
+# app/services/embedder.py
+
 from sentence_transformers import SentenceTransformer
 
-# load embedding model once
-model = SentenceTransformer("all-MiniLM-L6-v2")
+# Load model once (IMPORTANT for performance)
+_model = SentenceTransformer("all-MiniLM-L6-v2")
 
-def embed_chunks(chunks):
-    return model.encode(chunks)
 
-def embed_query(query: str):
-    return model.encode(query)
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    """
+    Embed a list of texts (used during ingestion)
+    """
+    return _model.encode(texts, convert_to_numpy=True).tolist()
+
+
+def embed_query(query: str) -> list[float]:
+    """
+    Embed a single query (used during retrieval)
+    """
+    return _model.encode([query], convert_to_numpy=True)[0].tolist()

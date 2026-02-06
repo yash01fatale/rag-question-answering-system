@@ -1,183 +1,207 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Upload, Send } from "lucide-react";
+import { Upload, Send, FileText } from "lucide-react";
 import { motion } from "framer-motion";
 
-const API_BASE = ""; // IMPORTANT: same origin as FastAPI
-
 export default function App() {
+  const chatRef = useRef(null);
+
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const chatRef = useRef(null);
   const [docs, setDocs] = useState([]);
   const [status, setStatus] = useState({
-  state: "idle",
-  current_file: null,
-  step: null
-});
+    state: "idle",
+    current_file: null,
+    step: null,
+  });
 
-  // restore chat
+  /* ===============================
+     INITIAL LOAD (CLEAR CHAT)
+  =============================== */
   useEffect(() => {
-    const saved = localStorage.getItem("chat");
-    if (saved) setMessages(JSON.parse(saved));
-  }, []);
-
-  // fetch documents
-  const loadDocs = async () => {
-    const res = await fetch(`${API_BASE}/documents`);
-    const data = await res.json();
-    setDocs(data.documents || []);
-  };
-
-  useEffect(() => {
+    setMessages([]); // clear chat on reload (as requested)
     loadDocs();
   }, []);
 
+  /* ===============================
+     AUTO SCROLL
+  =============================== */
   useEffect(() => {
-    localStorage.setItem("chat", JSON.stringify(messages));
-  }, [messages]);
-
-  useEffect(() => {
-    chatRef.current?.scrollTo(0, chatRef.current.scrollHeight);
+    chatRef.current?.scrollTo({
+      top: chatRef.current.scrollHeight,
+      behavior: "smooth",
+    });
   }, [messages, loading]);
+
+  /* ===============================
+     STATUS POLLING
+  =============================== */
   useEffect(() => {
-  const interval = setInterval(async () => {
-    const res = await fetch("/status");
-    const data = await res.json();
-    setStatus(data);
-  }, 1000);
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch("/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        setStatus(data);
+      } catch {
+        // backend idle / restarting
+      }
+    }, 1000);
 
-  return () => clearInterval(interval);
-}, []);
+    return () => clearInterval(interval);
+  }, []);
 
-  // upload document
+  /* ===============================
+     LOAD DOCUMENTS
+  =============================== */
+  const loadDocs = async () => {
+    try {
+      const res = await fetch("/documents");
+      if (!res.ok) return;
+      const data = await res.json();
+      setDocs(data.documents || []);
+    } catch {}
+  };
+
+  /* ===============================
+     UPLOAD DOCUMENT
+  =============================== */
   const upload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
     const formData = new FormData();
-    formData.append("file", file); // MUST be "file"
+    formData.append("file", file);
 
-    const res = await fetch(`${API_BASE}/upload`, {
-      method: "POST",
-      body: formData,
-    });
-    setDocs((prev) => [...prev, file.name]);
+    try {
+      const res = await fetch("/upload", {
+        method: "POST",
+        body: formData,
+      });
 
-setStatus({
-  state: "uploading",
-  current_file: file.name,
-  step: "Uploading file"
-});
-
-
-    if (!res.ok) {
-      alert("Upload failed");
-      return;
+      if (!res.ok) throw new Error();
+      await loadDocs();
+    } catch {
+      alert("Upload failed. Check backend logs.");
     }
-
-    await loadDocs();
   };
 
-  // ask question
+  /* ===============================
+     ASK QUESTION (JSON BODY ✔)
+  =============================== */
   const ask = async () => {
-    if (!question.trim()) return;
+    if (!question.trim() || loading) return;
 
-    const newMessages = [...messages, { text: question, user: true }];
-    setMessages(newMessages);
+    const userText = question;
+    setMessages((prev) => [...prev, { text: userText, user: true }]);
     setQuestion("");
     setLoading(true);
 
-    const res = await fetch(
-      `${API_BASE}/ask?question=${encodeURIComponent(question)}`,
-      { method: "POST" }
-    );
-
-    const data = await res.json();
-    const text = data.answer || "No answer found.";
-
-    setMessages([...newMessages, { text: "", user: false }]);
-
-    let i = 0;
-    const interval = setInterval(() => {
-      i++;
-      setMessages((prev) => {
-        const copy = [...prev];
-        copy[copy.length - 1].text = text.slice(0, i);
-        return copy;
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: userText }),
       });
-      if (i >= text.length) clearInterval(interval);
-    }, 15);
 
-    setLoading(false);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          text:
+            data.answer?.trim() ||
+            "No relevant information found in the document.",
+          user: false,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { text: "Error generating answer.", user: false },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleKey = (e) => {
     if (e.key === "Enter") ask();
   };
 
+  /* ===============================
+     UI
+  =============================== */
   return (
-    <div className="flex h-screen bg-slate-950 text-white">
-      {/* Sidebar */}
-      <div className="hidden md:flex w-72 bg-slate-900 p-6 border-r border-slate-800 flex-col">
-        <h1 className="text-2xl font-bold mb-6">DocAI</h1>
+    <div className="flex h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-black text-white">
 
-        <label className="flex items-center gap-2 bg-slate-800 p-3 rounded cursor-pointer hover:bg-slate-700 transition">
+      {/* ===== Sidebar ===== */}
+      <aside className="hidden md:flex w-80 flex-col p-6 border-r border-slate-800 bg-slate-900/60 backdrop-blur">
+        <h1 className="text-3xl font-bold mb-8">
+          <span className="text-emerald-400">Doc</span>AI
+        </h1>
+
+        <label className="flex items-center gap-3 p-4 rounded-xl cursor-pointer bg-emerald-600/10 border border-emerald-500/30 hover:bg-emerald-600/20 transition">
           <Upload size={18} />
-          Upload Document
+          <span className="font-medium">Upload Document</span>
           <input type="file" hidden onChange={upload} />
         </label>
 
-        <h3 className="mt-6 text-slate-400 text-sm">Documents</h3>
+        <h3 className="mt-8 text-xs uppercase tracking-wider text-slate-400">
+          Documents
+        </h3>
 
-        <div className="mt-2 space-y-2 overflow-y-auto">
+        <div className="mt-3 space-y-2 overflow-y-auto">
           {docs.map((d, i) => (
-            <div key={i} className="bg-slate-800 p-2 rounded text-sm truncate">
-              {d}
+            <div
+              key={i}
+              className="flex items-center gap-2 bg-slate-800/70 p-3 rounded-lg text-sm"
+            >
+              <FileText size={16} className="text-emerald-400" />
+              <span className="truncate">{d}</span>
             </div>
           ))}
         </div>
-        {status.state !== "idle" && (
-  <div className="mx-auto mt-4 max-w-4xl bg-slate-800 border border-slate-700 rounded-xl p-4">
-    <div className="text-sm text-slate-300">
-      <span className="font-semibold text-emerald-400">
-        {status.current_file}
-      </span>
-    </div>
 
-    <div className="mt-2 flex items-center gap-2">
-      <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
-      <span className="text-sm">{status.step}</span>
-    </div>
-  </div>
-)}
+        {status.state !== "idle" && (
+          <div className="mt-6 bg-slate-800/60 border border-slate-700 rounded-xl p-4">
+            <div className="text-xs text-slate-400 mb-1">Processing</div>
+            <div className="text-sm font-semibold text-emerald-400 truncate">
+              {status.current_file}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-xs text-slate-300">{status.step}</span>
+            </div>
+          </div>
+        )}
 
         <button
           onClick={async () => {
-            await fetch(`${API_BASE}/documents`, { method: "DELETE" });
+            await fetch("/documents", { method: "DELETE" });
             setDocs([]);
+            setMessages([]);
           }}
-          className="mt-4 bg-red-600 p-2 rounded hover:bg-red-500"
+          className="mt-auto bg-red-600/80 hover:bg-red-600 transition p-3 rounded-xl"
         >
           Clear Docs
         </button>
-      </div>
+      </aside>
 
-      {/* Main Chat */}
-      <div className="flex-1 flex flex-col">
-        <div className="p-4 border-b border-slate-800 bg-slate-900/50">
-          <h2 className="text-lg font-semibold text-center">
-            Document AI Assistant
-          </h2>
-        </div>
+      {/* ===== Chat ===== */}
+      <main className="flex-1 flex flex-col">
+        <header className="p-5 border-b border-slate-800 bg-slate-900/40 text-center font-semibold">
+          Document AI Assistant
+        </header>
 
-        <div
+        <section
           ref={chatRef}
-          className="flex-1 overflow-y-auto px-4 md:px-32 py-8 space-y-6"
+          className="flex-1 overflow-y-auto px-6 md:px-32 py-10 space-y-6"
         >
           {messages.length === 0 && (
-            <div className="text-center text-slate-400 mt-20">
-              Upload a document and ask a question to begin.
+            <div className="text-center text-slate-400 mt-24">
+              Upload a document and ask questions about it.
             </div>
           )}
 
@@ -186,7 +210,7 @@ setStatus({
               key={i}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`max-w-3xl p-5 rounded-2xl ${
+              className={`max-w-3xl px-6 py-4 rounded-2xl ${
                 m.user
                   ? "bg-emerald-600 ml-auto"
                   : "bg-slate-800 border border-slate-700"
@@ -200,31 +224,32 @@ setStatus({
             <motion.div
               animate={{ opacity: [0.4, 1, 0.4] }}
               transition={{ repeat: Infinity, duration: 1 }}
-              className="bg-slate-700 p-5 rounded-2xl max-w-3xl"
+              className="bg-slate-800 border border-slate-700 px-6 py-4 rounded-2xl max-w-3xl"
             >
-              Thinking...
+              Thinking…
             </motion.div>
           )}
-        </div>
+        </section>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-900/50">
-          <div className="flex gap-2 max-w-4xl mx-auto">
+        <footer className="p-5 border-t border-slate-800 bg-slate-900/40">
+          <div className="flex gap-3 max-w-4xl mx-auto">
             <input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={handleKey}
-              placeholder="Ask a question..."
-              className="flex-1 bg-slate-800 p-4 rounded-xl outline-none border border-slate-700 focus:border-emerald-500"
+              placeholder="Ask something about the document…"
+              className="flex-1 bg-slate-800 px-5 py-4 rounded-xl border border-slate-700 focus:border-emerald-500 outline-none"
             />
             <button
               onClick={ask}
-              className="bg-emerald-600 px-6 rounded-xl hover:bg-emerald-500"
+              disabled={loading}
+              className="bg-emerald-600 hover:bg-emerald-500 transition px-6 rounded-xl"
             >
               <Send size={18} />
             </button>
           </div>
-        </div>
-      </div>
+        </footer>
+      </main>
     </div>
   );
 }

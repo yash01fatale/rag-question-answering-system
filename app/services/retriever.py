@@ -1,16 +1,18 @@
+# app/services/retriever.py
+
 from app.services.embedder import embed_query
 from app.vector_store.faiss_store import search
-import time, logging
+from app.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
-def retrieve(query: str):
-    start = time.time()
+
+def retrieve(query: str, top_k: int = 3):
+    logger.info("Retrieval started")
+    logger.info(f"Query: {query}")
 
     query_embedding = embed_query(query)
-    results = search(query_embedding)
+    results = search(query_embedding, top_k)
 
-    latency = time.time() - start
-    logger.info(f"Retrieval latency: {latency:.3f}s")
-
+    logger.info(f"Retrieved {len(results)} chunks")
     return results

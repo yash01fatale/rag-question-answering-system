@@ -1,38 +1,70 @@
-from app.services.ingestion_status import ingestion_status
+# app/background/ingest.py
+
+import os
+from app.services.embedder import embed_texts
+from app.services.doc_store import add_embeddings
 from app.utils.chunker import chunk_text
-from app.services.embedder import embed_chunks
-from app.vector_store.faiss_store import add_embeddings
 from app.utils.extractor import extract_text
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 def ingest_document(file_path: str, filename: str):
-    try:
-        ingestion_status["state"] = "processing"
-        ingestion_status["current_file"] = filename
-        ingestion_status["step"] = "Extracting text"
+    """
+    Full document ingestion pipeline:
+    1. Extract text from file
+    2. Chunk text
+    3. Generate embeddings
+    4. Store embeddings + metadata
+    """
 
-        text = extract_text(file_path)
-        if not text:
-            ingestion_status["state"] = "error"
-            ingestion_status["step"] = "No extractable text"
-            return
+    logger.info("========== INGESTION STARTED ==========")
+    logger.info(f"File path   : {file_path}")
+    logger.info(f"File name   : {filename}")
 
-        ingestion_status["step"] = "Chunking text"
-        chunks = chunk_text(text)
-        if not chunks:
-            ingestion_status["state"] = "error"
-            ingestion_status["step"] = "No valid chunks created"
-            return
+    # 1️⃣ Validate file
+    if not os.path.exists(file_path):
+        logger.error("File does not exist")
+        raise FileNotFoundError(f"File not found: {file_path}")
 
-        ingestion_status["step"] = "Generating embeddings"
-        embeddings = embed_chunks(chunks)
+    # 2️⃣ Extract text
+    logger.info("Extracting text from document...")
+    text = extract_text(file_path)
 
-        ingestion_status["step"] = "Storing vectors"
-        add_embeddings(embeddings, chunks)
+    if not text or not text.strip():
+        logger.error("No text extracted from document")
+        raise ValueError("Extracted text is empty")
 
-        ingestion_status["state"] = "ready"
-        ingestion_status["step"] = "Document ready for questions"
+    logger.info(f"Text extracted successfully (length={len(text)})")
 
-    except Exception as e:
-        ingestion_status["state"] = "error"
-        ingestion_status["step"] = f"Error: {str(e)}"
+    # 3️⃣ Chunk text
+    logger.info("Chunking text...")
+    chunks = chunk_text(text)
+
+    if not chunks:
+        logger.error("Chunking failed, no chunks created")
+        raise ValueError("Chunking produced no output")
+
+    logger.info(f"Created {len(chunks)} chunks")
+
+    # 4️⃣ Generate embeddings
+    logger.info("Generating embeddings...")
+    embeddings = embed_texts(chunks)
+
+    if embeddings is None or len(embeddings) == 0:
+        logger.error("Embedding generation failed")
+        raise ValueError("Embeddings are empty")
+
+    logger.info(f"Generated {len(embeddings)} embeddings")
+
+    # 5️⃣ Store in vector database
+    logger.info("Storing embeddings in vector store...")
+    add_embeddings(
+        embeddings=embeddings,
+        texts=chunks,
+        source=filename
+    )
+
+    logger.info("Document successfully ingested")
+    logger.info("=========== INGESTION DONE ===========")

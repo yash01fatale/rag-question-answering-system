@@ -1,16 +1,8 @@
-def chunk_text(text: str, chunk_size: int = 500, overlap: int = 100):
-    if not text or not isinstance(text, str):
-        return []
-
+def chunk_text(text, size=500, overlap=100):
     chunks = []
     start = 0
-    text_length = len(text)
-
-    while start < text_length:
-        end = start + chunk_size
-        chunk = text[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
-        start += chunk_size - overlap
-
+    while start < len(text):
+        end = start + size
+        chunks.append(text[start:end])
+        start = end - overlap
     return chunks
