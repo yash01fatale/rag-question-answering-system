@@ -67,24 +67,33 @@ export default function App() {
      UPLOAD DOCUMENT
   =============================== */
   const upload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const file = e.target.files[0];
+  if (!file) return;
 
-    const formData = new FormData();
-    formData.append("file", file);
+  const formData = new FormData();
+  formData.append("file", file);
 
-    try {
-      const res = await fetch("/upload", {
-        method: "POST",
-        body: formData,
-      });
+  try {
+    const res = await fetch("/upload", {
+      method: "POST",
+      body: formData,
+    });
 
-      if (!res.ok) throw new Error();
-      await loadDocs();
-    } catch {
-      alert("Upload failed. Check backend logs.");
-    }
-  };
+    if (!res.ok) throw new Error();
+
+    // 🔑 REFRESH DOCUMENT LIST
+    await loadDocs();
+
+    alert("Upload successful ✔");
+  } catch {
+    alert("Upload failed. Check backend logs.");
+  }
+};
+
+const clearChat = () => {
+  setMessages([]);
+  localStorage.removeItem("chat");
+};
 
   /* ===============================
      ASK QUESTION (JSON BODY ✔)
@@ -97,34 +106,32 @@ export default function App() {
     setQuestion("");
     setLoading(true);
 
-    try {
-      const res = await fetch("/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: userText }),
-      });
+    
+  try {
+    const res = await fetch("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: userText }),
+    });
 
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+    const data = await res.json();
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          text:
-            data.answer?.trim() ||
-            "No relevant information found in the document.",
-          user: false,
-        },
-      ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { text: "Error generating answer.", user: false },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    setMessages(prev => [
+      ...prev,
+      {
+        text: data.answer || "No relevant information found.",
+        user: false,
+      },
+    ]);
+  } catch {
+    setMessages(prev => [
+      ...prev,
+      { text: "Server error. Try again.", user: false },
+    ]);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleKey = (e) => {
     if (e.key === "Enter") ask();
@@ -151,6 +158,13 @@ export default function App() {
         <h3 className="mt-8 text-xs uppercase tracking-wider text-slate-400">
           Documents
         </h3>
+        <button
+  onClick={clearChat}
+  className="mt-3 bg-slate-700 hover:bg-slate-600 p-2 rounded-xl text-sm"
+>
+  Clear Chat
+</button>
+
 
         <div className="mt-3 space-y-2 overflow-y-auto">
           {docs.map((d, i) => (

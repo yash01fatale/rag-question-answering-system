@@ -1,36 +1,48 @@
 import faiss
 import numpy as np
+from app.utils.logger import get_logger
 
-# FAISS index
-dimension = 384
-index = faiss.IndexFlatL2(dimension)
+logger = get_logger(__name__)
 
-# in-memory doc storage
+# GLOBAL STATE (VERY IMPORTANT)
+index = None
 documents = []
 
-def add_embeddings(embeddings, chunks, source="uploaded"):
-    global documents
+
+def add_embeddings(embeddings, texts, source):
+    global index, documents
 
     vectors = np.array(embeddings).astype("float32")
+
+    if index is None:
+        dim = vectors.shape[1]
+        index = faiss.IndexFlatL2(dim)
+        logger.info(f"FAISS index created (dim={dim})")
+
     index.add(vectors)
 
-    # store structured docs
-    for c in chunks:
+    for text in texts:
         documents.append({
-            "text": c,
+            "text": text,
             "source": source
         })
 
+    logger.info(f"Stored {len(texts)} chunks for document: {source}")
 
-def search(query_embedding, k=3):
-    if index.ntotal == 0:
+
+def search(query_embedding, top_k=5):
+    global index, documents
+
+    if index is None or len(documents) == 0:
+        logger.warning("Vector store empty")
         return []
 
-    query = np.array([query_embedding]).astype("float32")
-    D, I = index.search(query, k)
+    query_vector = np.array([query_embedding]).astype("float32")
+
+    distances, indices = index.search(query_vector, top_k)
 
     results = []
-    for idx in I[0]:
+    for idx in indices[0]:
         if idx < len(documents):
             results.append(documents[idx]["text"])
 
